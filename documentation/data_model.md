@@ -43,15 +43,17 @@ Hệ thống được thiết kế theo cấu trúc cơ sở dữ liệu quan h�
     - Quản lý hạn mức tồn kho an toàn (`min_quantity`) để tự động cảnh báo khi sắp hết phụ gia hoặc vỏ chai.
     - Quét mã vạch nguyên liệu/bao bì khi đưa vào sản xuất pha chế để tránh nhầm lẫn chủng loại hóa chất (Ví dụ: quét mã phuy dầu gốc để hệ thống xác nhận đúng loại nguyên liệu cần cho mẻ pha chế).
 
-### 2.3. Quy Trình Giới Thiệu Khách Hàng & Affiliate (TikToker / Đối tác giới thiệu)
+### 2.3. Quy Trình Giới Thiệu Khách Hàng & Đại Lý (Affiliate & B2B Referrals)
 
-- **Yêu cầu:** Cho phép người giới thiệu (Affiliate, TikToker, KOLs, đại lý nhượng quyền) chia sẻ mã giới thiệu/link tiếp thị liên kết để khách hàng mua hàng, tự động ghi nhận hoa hồng hoặc doanh thu tích lũy.
+- **Yêu cầu:** Hệ thống cần phân biệt rõ hai hình thức giới thiệu khác nhau:
+  1. **Giới thiệu mua hàng (B2C Affiliate / KOLs):** Người giới thiệu chia sẻ link/mã cho người tiêu dùng mua hàng lẻ trên Storefront.
+  2. **Giới thiệu đại lý mới (B2B Partner Referral):** Một đại lý/nhà nhượng quyền hiện tại giới thiệu một đại lý mới tham gia vào hệ thống phân phối của Magic2T.
 - **Hiện thực hóa trên Data Model:**
-  - **Đăng ký Người giới thiệu:** Người giới thiệu đăng ký tài khoản trên hệ thống Storefront/Web. Admin sẽ gán vai trò `PARTNER` (đối tác) cho tài khoản này trong bảng `users`.
-  - **Cấp Mã giới thiệu:** Mỗi `user` có vai trò `PARTNER` (hoặc bất kỳ user nào được phép giới thiệu) sẽ sở hữu một `referral_code` duy nhất (ví dụ: `TIKTOKER_MAGIC2T`).
-  - **Ghi nhận nguồn giới thiệu:**
-    - Khách hàng mới khi nhấn vào link giới thiệu (`?ref=TIKTOKER_MAGIC2T`) và đăng ký tài khoản: Hệ thống tự động lưu liên kết trong bảng `customers` thông qua trường `referred_by_id` (nối đến `users.id` của Partner) và thiết lập `lead_source` là `REFERRAL`.
-    - Khi đặt hàng, đơn hàng trong bảng `orders` cũng ghi nhận `lead_source` và mã giới thiệu để tự động áp dụng các chương trình ưu đãi giảm giá (Promotion) dành riêng cho mã này và làm căn cứ đối soát hoa hồng cho đối tác ở backend.
+  - Cả người giới thiệu (Affiliate, KOL, Đại lý hiện tại) đều được cấp một `referral_code` duy nhất thông qua tài khoản `users` có vai trò `PARTNER` hoặc qua hồ sơ `customers` của họ.
+  - Khi một tài khoản khách hàng mới được tạo lập, hệ thống sẽ liên kết người giới thiệu qua trường `referred_by_id` (nối đến `users.id` của người giới thiệu).
+  - **Phân loại loại hình giới thiệu:** Loại hình giới thiệu được xác định động dựa trên phân loại của khách hàng được giới thiệu (`customer_type`):
+    - **Nếu `customer_type = RETAIL`:** Đây là lượt giới thiệu mua hàng thông thường. Hoa hồng/ưu đãi sẽ được tính trên giá trị từng đơn hàng lẻ mà khách hàng này phát sinh qua Storefront.
+    - **Nếu `customer_type = DEALER` hoặc `FRANCHISE`:** Đây là lượt giới thiệu đại lý mới. Hệ thống sẽ ghi nhận mối quan hệ B2B này. Chính sách thưởng/chiết khấu cho đại lý giới thiệu sẽ áp dụng theo cơ chế khác (ví dụ: thưởng một lần khi đại lý mới ký hợp đồng, hoặc chiết khấu % trên tổng doanh số nhập sỉ của đại lý cấp dưới theo chương trình của hãng).
 
 ---
 
