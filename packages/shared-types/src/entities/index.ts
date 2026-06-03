@@ -101,6 +101,8 @@ export interface IProductVariant extends IBaseEntity {
   volume: number;
   volumeUnit: string;
   price: number;
+  costPrice: number;
+  taxRate: number;
   currency: CurrencyCode;
   isActive: boolean;
 }
@@ -149,7 +151,10 @@ export interface IOrderItem {
   productVariant?: IProductVariant;
   quantity: number;
   unitPrice: number;
+  costPrice: number;
   discount: number;
+  taxRate: number;
+  taxAmount: number;
   totalPrice: number;
   scannedAt?: string;
   scanVerified: boolean;
@@ -164,6 +169,7 @@ export interface IOrder extends IBaseEntity {
   items: IOrderItem[];
   subtotal: number;
   discountAmount: number;
+  taxAmount: number;
   shippingFee: number;
   totalAmount: number;
   currency: CurrencyCode;
@@ -338,6 +344,23 @@ export interface IDebtRecord extends IBaseEntity {
   reason: string;
   repaymentEvaluation?: string;
   withinBudget: boolean;
+  approvedById?: string;
+  approvedBy?: IUser;
+  approvedAt?: string;
+  notes?: string;
+}
+
+export interface IInventoryDepreciation extends IBaseEntity {
+  productVariantId: string;
+  productVariant?: IProductVariant;
+  warehouseId: string;
+  warehouse?: IWarehouse;
+  quantity: number;
+  originalCost: number;
+  depreciatedValue: number;
+  reason: string;
+  reportedById: string;
+  reportedBy?: IUser;
   approvedById?: string;
   approvedBy?: IUser;
   approvedAt?: string;

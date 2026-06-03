@@ -84,6 +84,20 @@ Hệ thống được thiết kế theo cấu trúc cơ sở dữ liệu quan h�
     - `within_budget` (Boolean): Đánh dấu khoản nợ này có nằm trong quỹ ngân sách dự trù rủi ro công nợ tháng/quý của công ty không.
     - `approved_by_id` & `approved_at`: Định danh kế toán trưởng hoặc người quản trị phê duyệt bảo lãnh khoản nợ này.
 
+### 2.6. Hạch Toán Chi Phí, Lợi Nhuận, Thuế & Khấu Hao Kho (Financial Reconciliation & Costing)
+
+- **Yêu cầu:** Đảm bảo hạch toán chính xác doanh thu, giá vốn hàng bán (COGS), chi phí vận hành (thuê kho, lương, tiếp thị), các loại thuế suất phát sinh, và chi phí hao hụt/khấu hao hàng tồn kho (do hỏng hóc, hết hạn hoặc bay hơi hóa chất tự nhiên).
+- **Hiện thực hóa trên Data Model:**
+  - **Quản lý Giá vốn & Thuế dòng sản phẩm:**
+    - Cấu hình thuế suất `tax_rate` mặc định (ví dụ: `0.08` cho 8% VAT, `0.10` cho 10%) và giá vốn hiện hành `cost_price` trên từng biến thể thành phẩm (`product_variants`).
+    - Khi bán hàng, bảng `order_items` sẽ "chốt khóa" cả `cost_price` (giá vốn tại thời điểm bán), `tax_rate` (thuế suất áp dụng) và `tax_amount` (số tiền thuế dòng hàng = `quantity * unit_price * tax_rate`).
+    - Bảng `orders` lưu tổng số tiền thuế `tax_amount` của toàn bộ hóa đơn. Điều này giúp hệ thống truy vấn và tính toán lợi nhuận gộp (`gross_profit = subtotal - total_cogs - total_discount`) của từng đơn hàng, chi nhánh, hoặc theo thời gian thực mà không sợ sai lệch dữ liệu lịch sử khi giá vốn/thuế suất thay đổi trong tương lai.
+  - **Khấu hao & Hủy hàng tồn kho (`inventory_depreciations`):**
+    - Khi có sự cố hỏng hóc vỏ chai, phụ gia bay hơi, nhớt hết hạn sử dụng hoặc rò rỉ: Thủ kho/kế toán lập phiếu khấu hao/hủy hàng tồn kho lưu vào bảng `inventory_depreciations`.
+    - Ghi nhận `original_cost` (giá vốn ban đầu của lượng hàng bị hao hụt) và `depreciated_value` (giá trị hao hụt thực tế, từ một phần đến 100% nếu hủy hoàn toàn).
+    - Các phiếu này bắt buộc phải điền `reason` (Lý do khấu hao) và được duyệt bởi người có thẩm quyền (`approved_by_id` nối tới `users.id`).
+    - Khi phiếu khấu hao được duyệt, giá trị `depreciated_value` sẽ tự động ghi sổ vào nhật ký dòng tiền `cash_transactions` dưới danh mục chi phí `INVENTORY_DEPRECIATION` (Chi phí khấu hao kho) để đưa thẳng vào báo cáo lỗ lãi (P&L statement) của công ty.
+
 ---
 
 ## 3. Chi Tiết Các Bảng Dữ Liệu (Database Tables)
@@ -213,6 +227,8 @@ Phiên bản đóng gói cụ thể (SKU thực tế). Ví dụ: Nhớt Magic2T 
 | `volume`      | DECIMAL(10, 2)    | Decimal             | Dung tích đóng gói                                   |
 | `volume_unit` | VARCHAR(20)       | String              | Đơn vị tính dung tích (ml, L)                        |
 | `price`       | DECIMAL(12, 2)    | Decimal             | Giá bán lẻ mặc định                                  |
+| `cost_price`  | DECIMAL(12, 2)    | Decimal             | Giá vốn nhập/sản xuất hiện hành                      |
+| `tax_rate`    | DECIMAL(5, 4)     | Decimal             | Thuế suất mặc định (ví dụ: `0.1000` cho 10% VAT)     |
 | `currency`    | VARCHAR(10)       | CurrencyCode (Enum) | Đơn vị tiền tệ giá mặc định (`VND`, `USD`)           |
 | `is_active`   | BOOLEAN           | Boolean             | Mặc định `true`                                      |
 | `created_at`  | TIMESTAMPTZ       | DateTime            | Mặc định `now()`                                     |
@@ -420,8 +436,9 @@ Bảng quản lý đơn đặt hàng từ khách hàng hoặc sale lên đơn h�
 | `status`              | VARCHAR(50)       | OrderStatus (Enum)  | Trạng thái vòng đời: `DRAFT`, `PENDING_PAYMENT`, `PAYMENT_UPLOADED`, `PAYMENT_VERIFIED`, `PENDING_APPROVAL`, `APPROVED`, `PICKING`, `PICK_VERIFIED`, `PACKED`, `SHIPPED`, `DELIVERED`, `COMPLETED`, `CANCELLED`, `RETURNED` |
 | `subtotal`            | DECIMAL(15, 2)    | Decimal             | Tổng tiền hàng gốc chưa giảm                                                                                                                                                                                                |
 | `discount_amount`     | DECIMAL(15, 2)    | Decimal             | Số tiền được giảm giá                                                                                                                                                                                                       |
+| `tax_amount`          | DECIMAL(15, 2)    | Decimal             | Tổng tiền thuế VAT của đơn hàng                                                                                                                                                                                             |
 | `shipping_fee`        | DECIMAL(15, 2)    | Decimal             | Phí giao hàng thực tế                                                                                                                                                                                                       |
-| `total_amount`        | DECIMAL(15, 2)    | Decimal             | Số tiền khách phải trả (`subtotal - discount + shipping`)                                                                                                                                                                   |
+| `total_amount`        | DECIMAL(15, 2)    | Decimal             | Số tiền khách phải trả (`subtotal - discount + tax + shipping`)                                                                                                                                                             |
 | `currency`            | VARCHAR(10)       | CurrencyCode (Enum) | Tiền tệ thanh toán (`VND`, `USD`)                                                                                                                                                                                           |
 | `promotion_id`        | UUID              | String?             | Mã CTKM áp dụng (Khóa ngoại tới `promotions.id`)                                                                                                                                                                            |
 | `discount_code`       | VARCHAR(100)      | String?             | Lưu trữ mã coupon thủ công                                                                                                                                                                                                  |
@@ -437,18 +454,21 @@ Bảng quản lý đơn đặt hàng từ khách hàng hoặc sale lên đơn h�
 
 Chi tiết các mặt hàng trong đơn hàng. Có cột kiểm hàng QR/Barcode ở kho.
 
-| Tên cột              | Kiểu dữ liệu (PG) | Prisma Type | Ràng buộc / Mô tả                                  |
-| :------------------- | :---------------- | :---------- | :------------------------------------------------- |
-| `id`                 | UUID              | String      | Khóa chính                                         |
-| `order_id`           | UUID              | String      | Khóa ngoại nối tới `orders.id` (ON DELETE CASCADE) |
-| `product_variant_id` | UUID              | String      | Khóa ngoại nối tới `product_variants.id`           |
-| `quantity`           | INTEGER           | Int         | Số lượng đặt mua                                   |
-| `unit_price`         | DECIMAL(12, 2)    | Decimal     | Đơn giá áp dụng tại thời điểm đặt hàng             |
-| `discount`           | DECIMAL(12, 2)    | Decimal     | Chiết khấu trực tiếp trên dòng sản phẩm            |
-| `total_price`        | DECIMAL(15, 2)    | Decimal     | Tổng giá tiền hàng của dòng này                    |
-| `scanned_at`         | TIMESTAMPTZ       | DateTime?   | Thời điểm quét kiểm hàng bằng barcode tại kho      |
-| `scan_verified`      | BOOLEAN           | Boolean     | Xác nhận đã quét đủ số lượng. Mặc định `false`     |
-| `created_at`         | TIMESTAMPTZ       | DateTime    | Mặc định `now()`                                   |
+| Tên cột              | Kiểu dữ liệu (PG) | Prisma Type | Ràng buộc / Mô tả                                    |
+| :------------------- | :---------------- | :---------- | :--------------------------------------------------- |
+| `id`                 | UUID              | String      | Khóa chính                                           |
+| `order_id`           | UUID              | String      | Khóa ngoại nối tới `orders.id` (ON DELETE CASCADE)   |
+| `product_variant_id` | UUID              | String      | Khóa ngoại nối tới `product_variants.id`             |
+| `quantity`           | INTEGER           | Int         | Số lượng đặt mua                                     |
+| `unit_price`         | DECIMAL(12, 2)    | Decimal     | Đơn giá bán lẻ/đại lý áp dụng tại thời điểm đặt hàng |
+| `cost_price`         | DECIMAL(12, 2)    | Decimal     | Giá vốn (COGS) ghi nhận lúc đặt hàng                 |
+| `discount`           | DECIMAL(12, 2)    | Decimal     | Chiết khấu trực tiếp trên dòng sản phẩm              |
+| `tax_rate`           | DECIMAL(5, 4)     | Decimal     | Thuế suất VAT áp dụng lúc mua (ví dụ: 0.10)          |
+| `tax_amount`         | DECIMAL(12, 2)    | Decimal     | Tiền thuế VAT dòng hàng (`quantity * price * tax`)   |
+| `total_price`        | DECIMAL(15, 2)    | Decimal     | Tổng giá tiền hàng của dòng này (chưa gồm thuế)      |
+| `scanned_at`         | TIMESTAMPTZ       | DateTime?   | Thời điểm quét kiểm hàng bằng barcode tại kho        |
+| `scan_verified`      | BOOLEAN           | Boolean     | Xác nhận đã quét đủ số lượng. Mặc định `false`       |
+| `created_at`         | TIMESTAMPTZ       | DateTime    | Mặc định `now()`                                     |
 
 ---
 
@@ -559,6 +579,26 @@ Nhật ký quản lý phê duyệt và theo dõi các khoản nợ phải thu (t
 | `created_at`           | TIMESTAMPTZ       | DateTime          | Mặc định `now()`                                                                                   |
 | `updated_at`           | TIMESTAMPTZ       | DateTime          | Tự động cập nhật                                                                                   |
 
+#### Bảng `inventory_depreciations`
+
+Nhật ký kiểm kê, khấu hao, hao hụt và hủy bỏ hàng tồn kho (thành phẩm, nguyên vật liệu thô, phụ gia, bao bì).
+
+| Tên cột              | Kiểu dữ liệu (PG) | Prisma Type | Ràng buộc / Mô tả                                                |
+| :------------------- | :---------------- | :---------- | :--------------------------------------------------------------- |
+| `id`                 | UUID              | String      | Khóa chính                                                       |
+| `product_variant_id` | UUID              | String      | Khóa ngoại nối tới `product_variants.id`                         |
+| `warehouse_id`       | UUID              | String      | Khóa ngoại nối tới `warehouses.id`                               |
+| `quantity`           | DECIMAL(12, 4)    | Decimal     | Số lượng hàng bị khấu hao / hủy bỏ                               |
+| `original_cost`      | DECIMAL(15, 2)    | Decimal     | Giá vốn gốc ban đầu của lượng hàng bị khấu hao                   |
+| `depreciated_value`  | DECIMAL(15, 2)    | Decimal     | Giá trị khấu hao thực tế ghi nhận (được tính là chi phí mất mát) |
+| `reason`             | TEXT              | String      | Lý do hao hụt (hết hạn, bay hơi, hư hỏng vỏ chai, đổ vỡ...)      |
+| `reported_by_id`     | UUID              | String      | Người kiểm kho báo cáo (Khóa ngoại `users.id`)                   |
+| `approved_by_id`     | UUID              | String?     | Kế toán trưởng hoặc Admin duyệt khấu hao (Khóa ngoại `users.id`) |
+| `approved_at`        | TIMESTAMPTZ       | DateTime?   | Thời điểm bấm phê duyệt khấu hao                                 |
+| `notes`              | TEXT              | String?     | Ghi chú thêm                                                     |
+| `created_at`         | TIMESTAMPTZ       | DateTime    | Mặc định `now()`                                                 |
+| `updated_at`         | TIMESTAMPTZ       | DateTime    | Tự động cập nhật                                                 |
+
 ---
 
 ## 3. Lược Đồ Quan Hệ Thực Thể (Entity Relationship Diagram - ERD)
@@ -618,6 +658,10 @@ erDiagram
 
     customers ||--o{ debt_records : "owes"
     users ||--o{ debt_records : "approves"
+    users ||--o{ inventory_depreciations : "reports/approves"
+
+    product_variants ||--o{ inventory_depreciations : "depreciates"
+    warehouses ||--o{ inventory_depreciations : "losses"
 ```
 
 ---

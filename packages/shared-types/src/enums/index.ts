@@ -176,6 +176,8 @@ export enum CashTransactionCategory {
   RENT = 'RENT', // Chi phí thuê kho bãi, văn phòng
   MARKETING = 'MARKETING', // Chi phí quảng cáo TikTok/Facebook
   REFUND = 'REFUND', // Chi hoàn tiền khách hàng
+  TAX_PAYMENT = 'TAX_PAYMENT', // Chi nộp thuế nhà nước (VAT, Thuế nhập khẩu...)
+  INVENTORY_DEPRECIATION = 'INVENTORY_DEPRECIATION', // Chi phí khấu hao/hủy hàng tồn kho
   OTHER_INFLOW = 'OTHER_INFLOW', // Các khoản thu khác
   OTHER_OUTFLOW = 'OTHER_OUTFLOW', // Các khoản chi khác
 }
