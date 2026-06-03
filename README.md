@@ -46,6 +46,7 @@ magic2t/
 pnpm install
 
 # Copy environment variables
+
 cp .env.example .env
 
 # Start PostgreSQL

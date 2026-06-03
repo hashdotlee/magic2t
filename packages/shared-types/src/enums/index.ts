@@ -41,6 +41,14 @@ export enum EngineType {
   FOUR_STROKE = 'FOUR_STROKE',
 }
 
+/** Product classification type */
+export enum ProductType {
+  FINISHED_GOOD = 'FINISHED_GOOD',
+  RAW_MATERIAL = 'RAW_MATERIAL',
+  PACKAGING = 'PACKAGING',
+  TOOL = 'TOOL',
+}
+
 /** Product application category */
 export enum ProductApplication {
   CHAINSAW = 'CHAINSAW',

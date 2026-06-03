@@ -19,6 +19,7 @@ import type {
   ShippingProvider,
   ShipmentStatus,
   CurrencyCode,
+  ProductType,
 } from '../enums';
 
 // ---- Base ----
@@ -38,6 +39,7 @@ export interface IUser extends IBaseEntity {
   isActive: boolean;
   avatarUrl?: string;
   phone?: string;
+  referralCode?: string;
 }
 
 // ---- Customers ----
@@ -63,6 +65,8 @@ export interface ICustomer extends IBaseEntity {
   customerType: CustomerType;
   leadSource?: LeadSource;
   leadSourceRef?: string;
+  referredById?: string;
+  referredBy?: IUser;
   shippingAddresses: IShippingAddress[];
   totalDebt: number;
   currency: CurrencyCode;
@@ -94,6 +98,7 @@ export interface IProduct extends IBaseEntity {
   name: string;
   slug: string;
   description?: string;
+  productType: ProductType;
   categoryId: string;
   category?: IProductCategory;
   brand: string;
