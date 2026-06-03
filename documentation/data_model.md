@@ -100,6 +100,28 @@ Hệ thống được thiết kế theo cấu trúc cơ sở dữ liệu quan h�
     - Các phiếu này bắt buộc phải điền `reason` (Lý do khấu hao) và được duyệt bởi người có thẩm quyền (`approved_by_id` nối tới `users.id`).
     - Khi phiếu khấu hao được duyệt, giá trị `depreciated_value` sẽ tự động ghi sổ vào nhật ký dòng tiền `cash_transactions` dưới danh mục chi phí `INVENTORY_DEPRECIATION` (Chi phí khấu hao kho) để đưa thẳng vào báo cáo lỗ lãi (P&L statement) của công ty.
 
+### 2.7. Quy Trình Báo Cáo, Kiểm Toán & Dự Báo Tài Chính (Reporting, Auditing & Financial Projections)
+
+- **Yêu cầu:**
+  1. Hỗ trợ truy vấn báo cáo đa chiều: Doanh thu, công nợ, tồn kho phân tích theo vùng địa lý (`shipping_addresses.province`), theo sản phẩm bán chạy, theo đại lý sỉ, và hiệu quả hoạt động của từng chi nhánh/kho hàng.
+  2. Lưu vết toàn bộ lịch sử biến động (Audit Trail) suốt vòng đời của sản phẩm, công thức pha chế, điều chỉnh kho và phê duyệt dòng tiền.
+  3. Dự báo dòng tiền tương lai, kịch bản biến động (What-If analysis) khi thay đổi giá vốn/thuế suất, và tính toán **doanh thu dự tính** từ lượng nguyên liệu thô hiện có trong kho nếu mang đi pha chế thành phẩm.
+- **Hiện thực hóa trên Data Model & Logic truy vấn:**
+  - **Lịch sử hoạt động & Kiểm toán (`audit_logs`):**
+    - Lưu vết toàn bộ thay đổi dữ liệu của các bảng quan trọng (`products`, `recipes`, `production_batches`, `cash_transactions`).
+    - Ghi nhận `action` (hành động), `entity_name`/`entity_id`, và đặc biệt là hai trường `old_values` & `new_values` kiểu JSON để lưu trữ snapshot trạng thái trước và sau khi thay đổi, giúp điều tra vết (audit trail) khi có sai sót hoặc thất thoát.
+  - **Báo cáo Phân tích đa chiều:**
+    - **Doanh thu theo vùng:** Nhóm đơn hàng `orders` kết hợp với `shipping_addresses` để trích xuất doanh thu theo Tỉnh/Thành phố (`province`).
+    - **Sản phẩm bán chạy:** Tổng hợp số lượng bán từ `order_items` nhóm theo `product_variant_id` trong một khoảng thời gian.
+    - **Hiệu quả đại lý:** Thống kê tổng tiền hàng từ đơn hàng `orders` của từng `customer_id`.
+  - **Tính toán Doanh thu dự tính từ Nguyên liệu thô (Raw Material Valuation):**
+    - Hệ thống lấy số lượng tồn kho hiện tại của từng nguyên liệu thô/phụ gia (`stock_items` có sản phẩm loại `RAW_MATERIAL`) tại kho `warehouses`.
+    - Dựa vào công thức tỷ lệ pha chế trong bảng `recipes` và `recipe_items`, hệ thống chạy thuật toán tìm **nguyên liệu giới hạn (bottleneck material)** để tính toán ra thể tích tối đa của thành phẩm (`FINISHED_GOOD`) có thể sản xuất.
+    - Nhân số lượng thành phẩm tối đa đó với giá bán hiện hành tương ứng trong bảng `product_variants` để cho ra con số **Doanh thu dự tính của nguyên liệu thô**.
+  - **Mô phỏng kịch bản (What-If Analysis):**
+    - Công cụ báo cáo sử dụng các tham số đầu vào giả lập (ví dụ: Giả sử giá dầu gốc tăng 10%, thuế suất VAT tăng lên 10%, chi phí vận chuyển tăng 15%).
+    - Hệ thống sẽ tính lại giả lập giá vốn hàng bán (COGS), thuế đầu ra của đơn hàng giả định, và khấu trừ chi phí vận hành giả định từ dữ liệu lịch sử của 3-6 tháng trước để mô phỏng kịch bản lãi ròng (Net Profit) của doanh nghiệp thay đổi ra sao.
+
 ---
 
 ## 3. Chi Tiết Các Bảng Dữ Liệu (Database Tables)
@@ -619,6 +641,23 @@ Bảng lưu trữ các công thức và quy tắc tính thuế suất VAT, thu�
 | `created_at`     | TIMESTAMPTZ       | DateTime            | Mặc định `now()`                                          |
 | `updated_at`     | TIMESTAMPTZ       | DateTime            | Tự động cập nhật                                          |
 
+#### Bảng `audit_logs`
+
+Nhật ký kiểm toán hệ thống, ghi nhận tất cả hành động thay đổi dữ liệu nhạy cảm liên quan đến sản phẩm, công thức, kho hàng và tài chính.
+
+| Tên cột       | Kiểu dữ liệu (PG) | Prisma Type | Ràng buộc / Mô tả                                                   |
+| :------------ | :---------------- | :---------- | :------------------------------------------------------------------ |
+| `id`          | UUID              | String      | Khóa chính                                                          |
+| `user_id`     | UUID              | String?     | Nhân viên thực hiện hành động (Khóa ngoại `users.id`)               |
+| `action`      | VARCHAR(100)      | String      | Hành động thực hiện (ví dụ: `PRODUCT_CREATED`, `RECIPE_UPDATED`...) |
+| `entity_name` | VARCHAR(100)      | String      | Tên bảng bị tác động (ví dụ: "Product", "Recipe", "StockItem")      |
+| `entity_id`   | UUID              | String      | ID của bản ghi bị tác động                                          |
+| `old_values`  | JSONB             | String?     | Giá trị cũ trước khi cập nhật (dưới dạng JSON string/object)        |
+| `new_values`  | JSONB             | String?     | Giá trị mới sau khi cập nhật (dưới dạng JSON string/object)         |
+| `ip_address`  | VARCHAR(50)       | String?     | Địa chỉ IP của client thực hiện                                     |
+| `user_agent`  | TEXT              | String?     | Trình duyệt/Thiết bị của client thực hiện                           |
+| `created_at`  | TIMESTAMPTZ       | DateTime    | Mặc định `now()`                                                    |
+
 ---
 
 ## 3. Lược Đồ Quan Hệ Thực Thể (Entity Relationship Diagram - ERD)
@@ -679,6 +718,7 @@ erDiagram
     customers ||--o{ debt_records : "owes"
     users ||--o{ debt_records : "approves"
     users ||--o{ inventory_depreciations : "reports/approves"
+    users ||--o{ audit_logs : "triggers"
 
     product_variants ||--o{ inventory_depreciations : "depreciates"
     warehouses ||--o{ inventory_depreciations : "losses"

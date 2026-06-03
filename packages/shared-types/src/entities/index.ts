@@ -377,3 +377,16 @@ export interface ITaxRule extends IBaseEntity {
   effectiveTo?: string;
   isActive: boolean;
 }
+
+export interface IAuditLog extends IBaseEntity {
+  userId?: string;
+  user?: IUser;
+  action: string; // E.g., "PRODUCT_CREATED", "RECIPE_UPDATED", "STOCK_ADJUSTED"
+  entityName: string; // E.g., "Product", "Recipe", "StockItem"
+  entityId: string;
+  oldValues?: string; // JSON serialized string
+  newValues?: string; // JSON serialized string
+  ipAddress?: string;
+  userAgent?: string;
+  createdAt: string;
+}
