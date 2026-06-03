@@ -52,8 +52,19 @@ Hệ thống được thiết kế theo cấu trúc cơ sở dữ liệu quan h�
   - Cả người giới thiệu (Affiliate, KOL, Đại lý hiện tại) đều được cấp một `referral_code` duy nhất thông qua tài khoản `users` có vai trò `PARTNER` hoặc qua hồ sơ `customers` của họ.
   - Khi một tài khoản khách hàng mới được tạo lập, hệ thống sẽ liên kết người giới thiệu qua trường `referred_by_id` (nối đến `users.id` của người giới thiệu).
   - **Phân loại loại hình giới thiệu:** Loại hình giới thiệu được xác định động dựa trên phân loại của khách hàng được giới thiệu (`customer_type`):
-    - **Nếu `customer_type = RETAIL`:** Đây là lượt giới thiệu mua hàng thông thường. Hoa hồng/ưu đãi sẽ được tính trên giá trị từng đơn hàng lẻ mà khách hàng này phát sinh qua Storefront.
     - **Nếu `customer_type = DEALER` hoặc `FRANCHISE`:** Đây là lượt giới thiệu đại lý mới. Hệ thống sẽ ghi nhận mối quan hệ B2B này. Chính sách thưởng/chiết khấu cho đại lý giới thiệu sẽ áp dụng theo cơ chế khác (ví dụ: thưởng một lần khi đại lý mới ký hợp đồng, hoặc chiết khấu % trên tổng doanh số nhập sỉ của đại lý cấp dưới theo chương trình của hãng).
+
+### 2.4. Quy Trình Kiểm Kê & Quản Lý Dòng Tiền (Cash Flow & Accounting)
+
+- **Yêu cầu:** Kế toán phải theo dõi toàn bộ dòng tiền thu (Inflows/Receipts) và chi (Outflows/Payments) phát sinh tự động từ đơn hàng hoặc các khoản chi tiêu vận hành thủ công (mua nguyên liệu, trả lương, chi phí mặt bằng...). Hệ thống cần nắm rõ số dư (Balance) của từng quỹ/tài khoản ngân hàng tại mọi thời điểm.
+- **Hiện thực hóa trên Data Model:**
+  - **Quản lý Tài khoản nguồn (`bank_accounts`):** Lưu trữ danh sách các tài khoản ngân hàng của doanh nghiệp (Techcombank, Vietcombank) và các quỹ tiền mặt vật lý (`CASH` box). Mỗi tài khoản lưu số dư hiện tại (`balance`) và đơn vị tiền tệ (`VND`/`USD`).
+  - **Nhật ký Giao dịch dòng tiền (`cash_transactions`):**
+    - Ghi nhận tất cả các giao dịch phát sinh dòng tiền thực tế.
+    - Phân loại bằng trường `type` (Enum `CashTransactionType`): `INFLOW` (Thu) vs `OUTFLOW` (Chi).
+    - Phân loại mục đích bằng `category` (Enum `CashTransactionCategory`): Thu tiền hàng, Thu hồi nợ, Chi mua dầu gốc/phụ gia, Chi phí vận chuyển, Chi trả lương, v.v.
+    - **Cơ chế ghi sổ tự động:** Khi kế toán xác nhận thanh toán đơn hàng (hoàn tất một giao dịch trong `payments` với trạng thái `VERIFIED`), hệ thống tự động tạo một bản ghi `cash_transactions` có type là `INFLOW` và category là `SALE_REVENUE`, đồng thời cộng trực tiếp số tiền giao dịch vào tài khoản `bank_accounts` tương ứng.
+    - **Cơ chế ghi sổ thủ công:** Đối với các giao dịch nội bộ như mua phụ gia, chi tiền lương hay trả tiền mặt cho shipper, kế toán sẽ tự tạo một phiếu Chi (`OUTFLOW`) trên bảng `cash_transactions`, chọn tài khoản ngân hàng/quỹ chi tiền, số tiền này sẽ tự động được khấu trừ trực tiếp khỏi `balance` của tài khoản đó.
 
 ---
 
@@ -464,6 +475,47 @@ Quản lý giao vận thông qua Viettel Post, GHN, GHTK hoặc giao hàng thủ
 
 ---
 
+### 2.10. Phân Hệ Kế Toán & Quản Lý Dòng Tiền (Accounting & Cash Flow)
+
+#### Bảng `bank_accounts`
+
+Lưu trữ thông tin các tài khoản ngân hàng hoặc quỹ tiền mặt vật lý để đối soát dòng tiền.
+
+| Tên cột          | Kiểu dữ liệu (PG) | Prisma Type         | Ràng buộc / Mô tả                                                   |
+| :--------------- | :---------------- | :------------------ | :------------------------------------------------------------------ |
+| `id`             | UUID              | String              | Khóa chính                                                          |
+| `account_name`   | VARCHAR(100)      | String              | Tên tài khoản (ví dụ: Techcombank Công Ty, Quỹ Tiền Mặt Chính)      |
+| `bank_name`      | VARCHAR(100)      | String              | Tên ngân hàng (Techcombank, Vietcombank...) hoặc "CASH" đối với quỹ |
+| `account_number` | VARCHAR(50)       | String?             | Số tài khoản ngân hàng (bỏ trống đối với quỹ tiền mặt)              |
+| `balance`        | DECIMAL(15, 2)    | Decimal             | Số dư khả dụng hiện tại trong tài khoản                             |
+| `currency`       | VARCHAR(10)       | CurrencyCode (Enum) | Đơn vị tiền tệ quản lý tài khoản (`VND`, `USD`)                     |
+| `is_active`      | BOOLEAN           | Boolean             | Mặc định `true`                                                     |
+| `created_at`     | TIMESTAMPTZ       | DateTime            | Mặc định `now()`                                                    |
+| `updated_at`     | TIMESTAMPTZ       | DateTime            | Tự động cập nhật                                                    |
+
+#### Bảng `cash_transactions`
+
+Nhật ký chi tiết các giao dịch Thu (Receipt) và Chi (Payment) trong toàn bộ hệ thống doanh nghiệp.
+
+| Tên cột            | Kiểu dữ liệu (PG) | Prisma Type                    | Ràng buộc / Mô tả                                                                                               |
+| :----------------- | :---------------- | :----------------------------- | :-------------------------------------------------------------------------------------------------------------- |
+| `id`               | UUID              | String                         | Khóa chính                                                                                                      |
+| `type`             | VARCHAR(50)       | CashTransactionType (Enum)     | Loại giao dịch: `INFLOW` (Thu), `OUTFLOW` (Chi)                                                                 |
+| `category`         | VARCHAR(50)       | CashTransactionCategory (Enum) | Phân loại dòng tiền: `SALE_REVENUE`, `DEBT_RECOVERY`, `MATERIAL_PURCHASE`, `SHIPPING_COST`, `SALARY`, `RENT`... |
+| `amount`           | DECIMAL(15, 2)    | Decimal                        | Số tiền giao dịch                                                                                               |
+| `currency`         | VARCHAR(10)       | CurrencyCode (Enum)            | Đơn vị tiền tệ giao dịch                                                                                        |
+| `transaction_date` | TIMESTAMPTZ       | DateTime                       | Ngày phát sinh giao dịch thực tế                                                                                |
+| `reference_id`     | UUID              | String?                        | ID tài liệu đối chiếu (ID Đơn hàng `orders.id`, ID Thanh toán `payments.id`...)                                 |
+| `reference_type`   | VARCHAR(100)      | String?                        | Tên bảng đối chiếu (ví dụ: "Order", "Payment", "PurchaseInvoice")                                               |
+| `bank_account_id`  | UUID              | String?                        | Khóa ngoại kết nối tới tài khoản chi/nhận tiền `bank_accounts.id`                                               |
+| `payment_method`   | VARCHAR(50)       | PaymentMethod (Enum)           | Hình thức giao dịch: `BANK_TRANSFER`, `CASH`...                                                                 |
+| `proof_image_url`  | TEXT              | String?                        | Ảnh hóa đơn, chứng từ chi tiêu đính kèm                                                                         |
+| `description`      | TEXT              | String                         | Nội dung diễn giải mục đích thu/chi                                                                             |
+| `created_by_id`    | UUID              | String                         | Nhân viên lập phiếu (Kế toán hoặc Admin - Khóa ngoại `users.id`)                                                |
+| `created_at`       | TIMESTAMPTZ       | DateTime                       | Mặc định `now()`                                                                                                |
+
+---
+
 ## 3. Lược Đồ Quan Hệ Thực Thể (Entity Relationship Diagram - ERD)
 
 Dưới đây là sơ đồ mối quan hệ giữa các thực thể cốt lõi trong Magic2T ERP:
@@ -475,6 +527,10 @@ erDiagram
     users ||--o{ production_batches : "manages"
     users ||--o{ payments : "verifies"
     users ||--o{ customers : "refers (affiliate)"
+    users ||--o{ cash_transactions : "records"
+
+    bank_accounts ||--o{ cash_transactions : "hosts"
+    payments ||--o{ cash_transactions : "settles"
 
     customers ||--o{ shipping_addresses : "has"
     customers ||--o{ orders : "places"

@@ -20,6 +20,8 @@ import type {
   ShipmentStatus,
   CurrencyCode,
   ProductType,
+  CashTransactionType,
+  CashTransactionCategory,
 } from '../enums';
 
 // ---- Base ----
@@ -287,4 +289,31 @@ export interface IDashboardSummary {
   pendingOrders: number;
   lowStockAlerts: number;
   currency: CurrencyCode;
+}
+
+// ---- Accounting & Cash Flow ----
+
+export interface IBankAccount extends IBaseEntity {
+  accountName: string;
+  bankName: string;
+  accountNumber?: string;
+  balance: number;
+  currency: CurrencyCode;
+  isActive: boolean;
+}
+
+export interface ICashTransaction extends IBaseEntity {
+  type: CashTransactionType;
+  category: CashTransactionCategory;
+  amount: number;
+  currency: CurrencyCode;
+  transactionDate: string;
+  referenceId?: string;
+  referenceType?: string;
+  bankAccountId?: string;
+  bankAccount?: IBankAccount;
+  paymentMethod: PaymentMethod;
+  proofImageUrl?: string;
+  description: string;
+  createdById: string;
 }

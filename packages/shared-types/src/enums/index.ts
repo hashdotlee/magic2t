@@ -158,3 +158,24 @@ export enum CurrencyCode {
   VND = 'VND',
   USD = 'USD',
 }
+
+/** Cash flow transaction type (Receipt vs Payment) */
+export enum CashTransactionType {
+  INFLOW = 'INFLOW', // Thu
+  OUTFLOW = 'OUTFLOW', // Chi
+}
+
+/** Detailed cash flow classification category */
+export enum CashTransactionCategory {
+  SALE_REVENUE = 'SALE_REVENUE', // Thu bán hàng trực tiếp
+  DEBT_RECOVERY = 'DEBT_RECOVERY', // Thu hồi công nợ đại lý/khách hàng
+  MATERIAL_PURCHASE = 'MATERIAL_PURCHASE', // Chi mua dầu gốc, hóa chất phụ gia
+  PACKAGING_PURCHASE = 'PACKAGING_PURCHASE', // Chi mua vỏ chai, nhãn mác, thùng hộp
+  SHIPPING_COST = 'SHIPPING_COST', // Chi thanh toán phí vận chuyển hãng
+  SALARY = 'SALARY', // Chi trả lương nhân viên
+  RENT = 'RENT', // Chi phí thuê kho bãi, văn phòng
+  MARKETING = 'MARKETING', // Chi phí quảng cáo TikTok/Facebook
+  REFUND = 'REFUND', // Chi hoàn tiền khách hàng
+  OTHER_INFLOW = 'OTHER_INFLOW', // Các khoản thu khác
+  OTHER_OUTFLOW = 'OTHER_OUTFLOW', // Các khoản chi khác
+}
