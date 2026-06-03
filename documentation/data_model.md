@@ -88,10 +88,12 @@ Hệ thống được thiết kế theo cấu trúc cơ sở dữ liệu quan h�
 
 - **Yêu cầu:** Đảm bảo hạch toán chính xác doanh thu, giá vốn hàng bán (COGS), chi phí vận hành (thuê kho, lương, tiếp thị), các loại thuế suất phát sinh, và chi phí hao hụt/khấu hao hàng tồn kho (do hỏng hóc, hết hạn hoặc bay hơi hóa chất tự nhiên).
 - **Hiện thực hóa trên Data Model:**
-  - **Quản lý Giá vốn & Thuế dòng sản phẩm:**
-    - Cấu hình thuế suất `tax_rate` mặc định (ví dụ: `0.08` cho 8% VAT, `0.10` cho 10%) và giá vốn hiện hành `cost_price` trên từng biến thể thành phẩm (`product_variants`).
-    - Khi bán hàng, bảng `order_items` sẽ "chốt khóa" cả `cost_price` (giá vốn tại thời điểm bán), `tax_rate` (thuế suất áp dụng) và `tax_amount` (số tiền thuế dòng hàng = `quantity * unit_price * tax_rate`).
-    - Bảng `orders` lưu tổng số tiền thuế `tax_amount` của toàn bộ hóa đơn. Điều này giúp hệ thống truy vấn và tính toán lợi nhuận gộp (`gross_profit = subtotal - total_cogs - total_discount`) của từng đơn hàng, chi nhánh, hoặc theo thời gian thực mà không sợ sai lệch dữ liệu lịch sử khi giá vốn/thuế suất thay đổi trong tương lai.
+  - **Quản lý Giá vốn & Động Cơ Thuế Suất Linh Hoạt (Dynamic Tax Engine):**
+    - Thay vì áp dụng thuế suất cứng, Magic2T xây dựng bảng cấu hình quy tắc thuế suất (`tax_rules`) cho phép tính toán động dựa trên các công thức toán học (`formula_expr`), thay đổi linh hoạt theo thời gian (`effective_from`, `effective_to`), đặc thù sản phẩm (`product_type`, `engine_type`) và các điều kiện bên ngoài.
+    - Cấu hình thuế suất `tax_rate` mặc định và giá vốn hiện hành `cost_price` trên từng biến thể thành phẩm (`product_variants`).
+    - Khi kết toán đơn hàng, hệ thống nạp các thông tin (đối tượng khách hàng, tỉnh thành giao nhận, thuộc tính sản phẩm) chạy qua Engine thuế để tính ra thuế suất chính xác.
+    - Bảng `order_items` sẽ "chốt khóa" cả `cost_price` (giá vốn tại thời điểm bán), `tax_rate` (thuế suất áp dụng từ quy tắc thuế tại thời điểm đó) và `tax_amount` (số tiền thuế dòng hàng = `quantity * unit_price * tax_rate`).
+    - Bảng `orders` lưu tổng số tiền thuế `tax_amount` của toàn bộ hóa đơn. Điều này giúp hệ thống truy vấn và tính toán lợi nhuận gộp (`gross_profit = subtotal - total_cogs - total_discount`) của từng đơn hàng, chi nhánh, hoặc theo thời gian thực mà không sợ sai lệch dữ liệu lịch sử khi giá vốn/thuế suất/công thức tính thuế thay đổi trong tương lai.
   - **Khấu hao & Hủy hàng tồn kho (`inventory_depreciations`):**
     - Khi có sự cố hỏng hóc vỏ chai, phụ gia bay hơi, nhớt hết hạn sử dụng hoặc rò rỉ: Thủ kho/kế toán lập phiếu khấu hao/hủy hàng tồn kho lưu vào bảng `inventory_depreciations`.
     - Ghi nhận `original_cost` (giá vốn ban đầu của lượng hàng bị hao hụt) và `depreciated_value` (giá trị hao hụt thực tế, từ một phần đến 100% nếu hủy hoàn toàn).
@@ -599,6 +601,24 @@ Nhật ký kiểm kê, khấu hao, hao hụt và hủy bỏ hàng tồn kho (th�
 | `created_at`         | TIMESTAMPTZ       | DateTime    | Mặc định `now()`                                                 |
 | `updated_at`         | TIMESTAMPTZ       | DateTime    | Tự động cập nhật                                                 |
 
+#### Bảng `tax_rules`
+
+Bảng lưu trữ các công thức và quy tắc tính thuế suất VAT, thuế tiêu thụ đặc biệt hoặc các loại thuế suất khác áp dụng theo thời gian và đặc thù sản phẩm.
+
+| Tên cột          | Kiểu dữ liệu (PG) | Prisma Type         | Ràng buộc / Mô tả                                         |
+| :--------------- | :---------------- | :------------------ | :-------------------------------------------------------- |
+| `id`             | UUID              | String              | Khóa chính                                                |
+| `name`           | VARCHAR(150)      | String              | Tên quy tắc (ví dụ: VAT thành phẩm 2026, Thuế BVMT nhớt)  |
+| `description`    | TEXT              | String?             | Chi tiết quy tắc                                          |
+| `product_type`   | VARCHAR(50)       | ProductType (Enum)? | Bộ lọc loại sản phẩm áp dụng (nếu có)                     |
+| `engine_type`    | VARCHAR(50)       | EngineType (Enum)?  | Bộ lọc loại động cơ áp dụng (nếu có)                      |
+| `formula_expr`   | VARCHAR(255)      | String              | Biểu thức công thức tính thuế (ví dụ: `basePrice * 0.10`) |
+| `effective_from` | TIMESTAMPTZ       | DateTime            | Thời điểm bắt đầu có hiệu lực                             |
+| `effective_to`   | TIMESTAMPTZ       | DateTime?           | Thời điểm hết hiệu lực (nếu trống là vô hạn)              |
+| `is_active`      | BOOLEAN           | Boolean             | Mặc định `true`                                           |
+| `created_at`     | TIMESTAMPTZ       | DateTime            | Mặc định `now()`                                          |
+| `updated_at`     | TIMESTAMPTZ       | DateTime            | Tự động cập nhật                                          |
+
 ---
 
 ## 3. Lược Đồ Quan Hệ Thực Thể (Entity Relationship Diagram - ERD)
@@ -662,6 +682,7 @@ erDiagram
 
     product_variants ||--o{ inventory_depreciations : "depreciates"
     warehouses ||--o{ inventory_depreciations : "losses"
+    tax_rules ||--o{ order_items : "determines rate"
 ```
 
 ---

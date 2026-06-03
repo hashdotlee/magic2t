@@ -366,3 +366,14 @@ export interface IInventoryDepreciation extends IBaseEntity {
   approvedAt?: string;
   notes?: string;
 }
+
+export interface ITaxRule extends IBaseEntity {
+  name: string;
+  description?: string;
+  productType?: ProductType;
+  engineType?: EngineType;
+  formulaExpr: string; // E.g., "basePrice * 0.08" or "volume * 2000"
+  effectiveFrom: string;
+  effectiveTo?: string;
+  isActive: boolean;
+}
