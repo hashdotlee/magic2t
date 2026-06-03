@@ -1,0 +1,18 @@
+{
+  "name": "@magic2t/validators",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "type-check": "tsc --noEmit",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "zod": "^3"
+  },
+  "devDependencies": {
+    "@magic2t/typescript-config": "workspace:*",
+    "typescript": "^5"
+  }
+}

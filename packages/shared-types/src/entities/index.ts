@@ -1,0 +1,285 @@
+// ============================================================
+// Magic2T — Shared Entity Interfaces
+// These interfaces define the shape of data across FE & BE
+// ============================================================
+
+import type {
+  UserRole,
+  CustomerType,
+  LeadSource,
+  EngineType,
+  ProductApplication,
+  OrderStatus,
+  OrderChannel,
+  PaymentMethod,
+  PaymentStatus,
+  StockMovementType,
+  PromotionType,
+  ProductionStatus,
+  ShippingProvider,
+  ShipmentStatus,
+  CurrencyCode,
+} from '../enums';
+
+// ---- Base ----
+
+export interface IBaseEntity {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---- Auth & Users ----
+
+export interface IUser extends IBaseEntity {
+  email: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+  avatarUrl?: string;
+  phone?: string;
+}
+
+// ---- Customers ----
+
+export interface IShippingAddress {
+  id: string;
+  recipientName: string;
+  recipientPhone: string;
+  address: string;
+  ward?: string;
+  district: string;
+  province: string;
+  isDefault: boolean;
+}
+
+export interface ICustomer extends IBaseEntity {
+  fullName: string;
+  identityNumber?: string;
+  phone: string;
+  email?: string;
+  dateOfBirth?: string;
+  residentialAddress: string;
+  customerType: CustomerType;
+  leadSource?: LeadSource;
+  leadSourceRef?: string;
+  shippingAddresses: IShippingAddress[];
+  totalDebt: number;
+  currency: CurrencyCode;
+}
+
+// ---- Products ----
+
+export interface IProductCategory extends IBaseEntity {
+  name: string;
+  slug: string;
+  engineType: EngineType;
+  application?: ProductApplication;
+  parentId?: string;
+  children?: IProductCategory[];
+}
+
+export interface IProductVariant extends IBaseEntity {
+  productId: string;
+  sku: string;
+  barcode?: string;
+  volume: number;
+  volumeUnit: string;
+  price: number;
+  currency: CurrencyCode;
+  isActive: boolean;
+}
+
+export interface IProduct extends IBaseEntity {
+  name: string;
+  slug: string;
+  description?: string;
+  categoryId: string;
+  category?: IProductCategory;
+  brand: string;
+  engineType: EngineType;
+  composition?: string;
+  usageInstructions?: string;
+  mixingRatio?: string;
+  shelfLifeMonths?: number;
+  imageUrls: string[];
+  videoUrl?: string;
+  variants: IProductVariant[];
+  isActive: boolean;
+}
+
+// ---- Pricing ----
+
+export interface IQuantityTier {
+  minQuantity: number;
+  maxQuantity?: number;
+  pricePerUnit: number;
+  currency: CurrencyCode;
+}
+
+export interface IPriceList extends IBaseEntity {
+  productVariantId: string;
+  customerType: CustomerType;
+  basePrice: number;
+  currency: CurrencyCode;
+  quantityTiers: IQuantityTier[];
+}
+
+// ---- Orders ----
+
+export interface IOrderItem {
+  id: string;
+  productVariantId: string;
+  productVariant?: IProductVariant;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  totalPrice: number;
+  scannedAt?: string;
+  scanVerified: boolean;
+}
+
+export interface IOrder extends IBaseEntity {
+  orderNumber: string;
+  customerId: string;
+  customer?: ICustomer;
+  channel: OrderChannel;
+  status: OrderStatus;
+  items: IOrderItem[];
+  subtotal: number;
+  discountAmount: number;
+  shippingFee: number;
+  totalAmount: number;
+  currency: CurrencyCode;
+  promotionId?: string;
+  discountCode?: string;
+  shippingAddressId: string;
+  notes?: string;
+  createdById: string;
+  approvedById?: string;
+  approvedAt?: string;
+}
+
+// ---- Payments ----
+
+export interface IPayment extends IBaseEntity {
+  orderId: string;
+  amount: number;
+  currency: CurrencyCode;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  proofImageUrl?: string;
+  bankTransactionRef?: string;
+  verifiedById?: string;
+  verifiedAt?: string;
+  notes?: string;
+}
+
+// ---- Inventory ----
+
+export interface IWarehouse extends IBaseEntity {
+  name: string;
+  address: string;
+  isActive: boolean;
+}
+
+export interface IStockItem extends IBaseEntity {
+  warehouseId: string;
+  productVariantId: string;
+  quantity: number;
+  minQuantity: number;
+  batchId?: string;
+}
+
+export interface IStockMovement extends IBaseEntity {
+  warehouseId: string;
+  productVariantId: string;
+  type: StockMovementType;
+  quantity: number;
+  referenceId?: string;
+  referenceType?: string;
+  batchId?: string;
+  notes?: string;
+  createdById: string;
+}
+
+// ---- Recipes & Production ----
+
+export interface IRecipeItem {
+  id: string;
+  materialVariantId: string;
+  materialVariant?: IProductVariant;
+  quantity: number;
+  unit: string;
+}
+
+export interface IRecipe extends IBaseEntity {
+  name: string;
+  outputProductVariantId: string;
+  outputProductVariant?: IProductVariant;
+  outputQuantity: number;
+  items: IRecipeItem[];
+  notes?: string;
+  isActive: boolean;
+}
+
+export interface IProductionBatch extends IBaseEntity {
+  batchNumber: string;
+  recipeId: string;
+  recipe?: IRecipe;
+  status: ProductionStatus;
+  plannedQuantity: number;
+  actualQuantity: number;
+  wasteQuantity: number;
+  warehouseId: string;
+  startedAt?: string;
+  completedAt?: string;
+  notes?: string;
+  createdById: string;
+}
+
+// ---- Shipping ----
+
+export interface IShipment extends IBaseEntity {
+  orderId: string;
+  provider: ShippingProvider;
+  trackingNumber: string;
+  status: ShipmentStatus;
+  estimatedDelivery?: string;
+  deliveredAt?: string;
+  shippingFee: number;
+  currency: CurrencyCode;
+}
+
+// ---- Promotions ----
+
+export interface IPromotionRule {
+  id: string;
+  minQuantity?: number;
+  maxQuantity?: number;
+  channel?: OrderChannel;
+  customerType?: CustomerType;
+}
+
+export interface IPromotion extends IBaseEntity {
+  name: string;
+  code?: string;
+  type: PromotionType;
+  value: number;
+  giftDescription?: string;
+  rules: IPromotionRule[];
+  startDate: string;
+  endDate: string;
+  isActive: boolean;
+}
+
+// ---- Dashboard ----
+
+export interface IDashboardSummary {
+  totalRevenue: number;
+  totalDebt: number;
+  totalOrders: number;
+  pendingOrders: number;
+  lowStockAlerts: number;
+  currency: CurrencyCode;
+}
