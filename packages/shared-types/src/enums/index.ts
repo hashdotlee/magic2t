@@ -179,3 +179,36 @@ export enum CashTransactionCategory {
   OTHER_INFLOW = 'OTHER_INFLOW', // Các khoản thu khác
   OTHER_OUTFLOW = 'OTHER_OUTFLOW', // Các khoản chi khác
 }
+
+/** Credit/trustworthiness rating for customers/dealers */
+export enum CreditRating {
+  EXCELLENT = 'EXCELLENT', // Rất uy tín (Hạng S)
+  GOOD = 'GOOD', // Uy tín tốt (Hạng A)
+  FAIR = 'FAIR', // Trung bình (Hạng B)
+  RISKY = 'RISKY', // Rủi ro cao (Hạng C)
+  BLOCKED = 'BLOCKED', // Bị khóa/không cho nợ (Hạng D)
+}
+
+/** Repayment capacity evaluation */
+export enum RepaymentCapacity {
+  HIGH = 'HIGH', // Khả năng hoàn trả cao
+  MEDIUM = 'MEDIUM', // Khả năng hoàn trả trung bình
+  LOW = 'LOW', // Khả năng hoàn trả thấp
+}
+
+/** Types of debt records (Receivable vs Payable) */
+export enum DebtType {
+  RECEIVABLE = 'RECEIVABLE', // Công nợ phải thu (từ Khách hàng)
+  PAYABLE = 'PAYABLE', // Công nợ phải trả (cho Nhà cung cấp)
+}
+
+/** Status of debt approvals and lifecycle */
+export enum DebtStatus {
+  PENDING_APPROVAL = 'PENDING_APPROVAL', // Đang chờ duyệt công nợ
+  APPROVED = 'APPROVED', // Đã duyệt đề xuất công nợ
+  REJECTED = 'REJECTED', // Từ chối cho công nợ
+  ACTIVE = 'ACTIVE', // Đang nợ (Đã giao hàng, chưa trả)
+  PAID = 'PAID', // Đã thanh toán xong khoản nợ này
+  OVERDUE = 'OVERDUE', // Quá hạn thanh toán
+  BAD_DEBT = 'BAD_DEBT', // Nợ xấu khó đòi
+}

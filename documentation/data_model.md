@@ -66,6 +66,24 @@ Hệ thống được thiết kế theo cấu trúc cơ sở dữ liệu quan h�
     - **Cơ chế ghi sổ tự động:** Khi kế toán xác nhận thanh toán đơn hàng (hoàn tất một giao dịch trong `payments` với trạng thái `VERIFIED`), hệ thống tự động tạo một bản ghi `cash_transactions` có type là `INFLOW` và category là `SALE_REVENUE`, đồng thời cộng trực tiếp số tiền giao dịch vào tài khoản `bank_accounts` tương ứng.
     - **Cơ chế ghi sổ thủ công:** Đối với các giao dịch nội bộ như mua phụ gia, chi tiền lương hay trả tiền mặt cho shipper, kế toán sẽ tự tạo một phiếu Chi (`OUTFLOW`) trên bảng `cash_transactions`, chọn tài khoản ngân hàng/quỹ chi tiền, số tiền này sẽ tự động được khấu trừ trực tiếp khỏi `balance` của tài khoản đó.
 
+### 2.5. Quy Trình Quản Lý Công Nợ & Hạn Mức Tín Dụng (Credit & Debt Risk Control)
+
+- **Yêu cầu:** Kế toán phải kiểm soát chặt chẽ rủi ro công nợ phải thu từ khách hàng/đại lý mua sỉ. Cần xác định hạn mức nợ cho phép, đánh giá uy tín tín nhiệm, năng lực trả nợ, tính hợp lệ của khoản nợ (có nằm trong ngân sách dự trù công nợ của công ty hay không) và thực hiện quy trình phê duyệt nghiêm ngặt.
+- **Hiện thực hóa trên Data Model:**
+  - **Hồ sơ tín dụng khách hàng (`customers`):** Bổ sung các trường đánh giá rủi ro trực tiếp trên hồ sơ khách hàng:
+    - `credit_limit` (Decimal): Hạn mức nợ tối đa được phép (ví dụ: Đại lý A chỉ được nợ tối đa 100 triệu VND).
+    - `credit_term_days` (Int): Thời hạn nợ tối đa (ví dụ: 30 ngày từ ngày xuất hóa đơn).
+    - `credit_rating` (Enum `CreditRating`): Hạng tín nhiệm của khách hàng (`EXCELLENT` - Rất uy tín, `GOOD`, `FAIR`, `RISKY` - Rủi ro cao, `BLOCKED` - Khóa nợ).
+    - `repayment_capacity` (Enum `RepaymentCapacity`): Khả năng thanh toán nợ (`HIGH`, `MEDIUM`, `LOW`).
+    - `is_credit_eligible` (Boolean): Quyết định nhanh có cho phép mua nợ hay không. Nếu là `false`, hệ thống sẽ chặn không cho đặt hàng công nợ trên Storefront/Portal.
+  - **Nhật ký phê duyệt công nợ (`debt_records`):** Mỗi khoản nợ phát sinh từ đơn hàng (hoặc nợ phải trả cho nhà cung cấp nguyên liệu) sẽ tạo một bản ghi trên bảng `debt_records`:
+    - `amount` (Decimal) & `due_date` (Timestamptz): Số tiền nợ và hạn trả nợ.
+    - `status` (Enum `DebtStatus`): Quy trình phê duyệt gồm các bước `PENDING_APPROVAL` (Chờ duyệt), `APPROVED` (Đã duyệt), `REJECTED` (Bị từ chối), `ACTIVE` (Đang nợ hoạt động), `PAID` (Đã tất toán), `OVERDUE` (Quá hạn), `BAD_DEBT` (Nợ xấu).
+    - `reason` (Text): Lý do xin mua nợ (ví dụ: "Đại lý lấy hàng đợt khuyến mãi quý II").
+    - `repayment_evaluation` (Text): Kế toán ghi chú đánh giá năng lực hoàn trả của mẻ này.
+    - `within_budget` (Boolean): Đánh dấu khoản nợ này có nằm trong quỹ ngân sách dự trù rủi ro công nợ tháng/quý của công ty không.
+    - `approved_by_id` & `approved_at`: Định danh kế toán trưởng hoặc người quản trị phê duyệt bảo lãnh khoản nợ này.
+
 ---
 
 ## 3. Chi Tiết Các Bảng Dữ Liệu (Database Tables)
@@ -98,23 +116,28 @@ Bảng lưu trữ tài khoản nhân viên vận hành, quản trị viên và �
 
 Lưu trữ thông tin khách hàng B2C, đại lý sỉ, garage và đối tác nhượng quyền.
 
-| Tên cột               | Kiểu dữ liệu (PG) | Prisma Type         | Ràng buộc / Mô tả                                                                                 |
-| :-------------------- | :---------------- | :------------------ | :------------------------------------------------------------------------------------------------ |
-| `id`                  | UUID              | String              | Khóa chính                                                                                        |
-| `full_name`           | VARCHAR(100)      | String              | Tên khách hàng hoặc tên doanh nghiệp                                                              |
-| `identity_number`     | VARCHAR(20)       | String?             | CMND/CCCD/Mã số thuế                                                                              |
-| `phone`               | VARCHAR(20)       | String              | Duy nhất (Unique)                                                                                 |
-| `email`               | VARCHAR(255)      | String?             | Địa chỉ email liên hệ                                                                             |
-| `date_of_birth`       | DATE              | DateTime?           | Ngày sinh (để tặng quà, ưu đãi)                                                                   |
-| `residential_address` | TEXT              | String              | Địa chỉ đăng ký thường trú                                                                        |
-| `customer_type`       | VARCHAR(50)       | CustomerType (Enum) | Phân loại khách hàng: `RETAIL`, `DEALER`, `GARAGE`, `ENTERPRISE`, `FRANCHISE`                     |
-| `lead_source`         | VARCHAR(50)       | LeadSource (Enum)?  | Kênh tiếp cận: `TIKTOK`, `ZALO`, `FACEBOOK`, `YOUTUBE`, `EXHIBITION`, `APP`, `DIRECT`, `REFERRAL` |
-| `lead_source_ref`     | VARCHAR(100)      | String?             | ID/Link nguồn (ví dụ: ID TikToker giới thiệu, link chiến dịch)                                    |
-| `referred_by_id`      | UUID              | String?             | Khóa ngoại nối tới `users.id` (Người giới thiệu)                                                  |
-| `total_debt`          | DECIMAL(15, 2)    | Decimal             | Số dư công nợ hiện tại. Mặc định `0.00`                                                           |
-| `currency`            | VARCHAR(10)       | CurrencyCode (Enum) | Đơn vị tiền tệ quản lý công nợ: `VND`, `USD`                                                      |
-| `created_at`          | TIMESTAMPTZ       | DateTime            | Mặc định `now()`                                                                                  |
-| `updated_at`          | TIMESTAMPTZ       | DateTime            | Tự động cập nhật                                                                                  |
+| Tên cột               | Kiểu dữ liệu (PG) | Prisma Type              | Ràng buộc / Mô tả                                                                                 |
+| :-------------------- | :---------------- | :----------------------- | :------------------------------------------------------------------------------------------------ |
+| `id`                  | UUID              | String                   | Khóa chính                                                                                        |
+| `full_name`           | VARCHAR(100)      | String                   | Tên khách hàng hoặc tên doanh nghiệp                                                              |
+| `identity_number`     | VARCHAR(20)       | String?                  | CMND/CCCD/Mã số thuế                                                                              |
+| `phone`               | VARCHAR(20)       | String                   | Duy nhất (Unique)                                                                                 |
+| `email`               | VARCHAR(255)      | String?                  | Địa chỉ email liên hệ                                                                             |
+| `date_of_birth`       | DATE              | DateTime?                | Ngày sinh (để tặng quà, ưu đãi)                                                                   |
+| `residential_address` | TEXT              | String                   | Địa chỉ đăng ký thường trú                                                                        |
+| `customer_type`       | VARCHAR(50)       | CustomerType (Enum)      | Phân loại khách hàng: `RETAIL`, `DEALER`, `GARAGE`, `ENTERPRISE`, `FRANCHISE`                     |
+| `lead_source`         | VARCHAR(50)       | LeadSource (Enum)?       | Kênh tiếp cận: `TIKTOK`, `ZALO`, `FACEBOOK`, `YOUTUBE`, `EXHIBITION`, `APP`, `DIRECT`, `REFERRAL` |
+| `lead_source_ref`     | VARCHAR(100)      | String?                  | ID/Link nguồn (ví dụ: ID TikToker giới thiệu, link chiến dịch)                                    |
+| `referred_by_id`      | UUID              | String?                  | Khóa ngoại nối tới `users.id` (Người giới thiệu)                                                  |
+| `total_debt`          | DECIMAL(15, 2)    | Decimal                  | Số dư công nợ hiện tại. Mặc định `0.00`                                                           |
+| `credit_limit`        | DECIMAL(15, 2)    | Decimal                  | Hạn mức tín dụng tối đa cho phép nợ. Mặc định `0.00`                                              |
+| `credit_term_days`    | INTEGER           | Int                      | Số ngày tối đa được phép nợ. Mặc định `30`                                                        |
+| `credit_rating`       | VARCHAR(50)       | CreditRating (Enum)      | Xếp hạng uy tín tín dụng: `EXCELLENT`, `GOOD`, `FAIR`, `RISKY`, `BLOCKED`                         |
+| `repayment_capacity`  | VARCHAR(50)       | RepaymentCapacity (Enum) | Đánh giá năng lực trả nợ: `HIGH`, `MEDIUM`, `LOW`                                                 |
+| `is_credit_eligible`  | BOOLEAN           | Boolean                  | Có được quyền đặt nợ hay không. Mặc định `true`                                                   |
+| `currency`            | VARCHAR(10)       | CurrencyCode (Enum)      | Đơn vị tiền tệ quản lý công nợ: `VND`, `USD`                                                      |
+| `created_at`          | TIMESTAMPTZ       | DateTime                 | Mặc định `now()`                                                                                  |
+| `updated_at`          | TIMESTAMPTZ       | DateTime                 | Tự động cập nhật                                                                                  |
 
 #### Bảng `shipping_addresses`
 
@@ -514,6 +537,28 @@ Nhật ký chi tiết các giao dịch Thu (Receipt) và Chi (Payment) trong to�
 | `created_by_id`    | UUID              | String                         | Nhân viên lập phiếu (Kế toán hoặc Admin - Khóa ngoại `users.id`)                                                |
 | `created_at`       | TIMESTAMPTZ       | DateTime                       | Mặc định `now()`                                                                                                |
 
+#### Bảng `debt_records`
+
+Nhật ký quản lý phê duyệt và theo dõi các khoản nợ phải thu (từ khách hàng) và nợ phải trả (cho nhà cung cấp).
+
+| Tên cột                | Kiểu dữ liệu (PG) | Prisma Type       | Ràng buộc / Mô tả                                                                                  |
+| :--------------------- | :---------------- | :---------------- | :------------------------------------------------------------------------------------------------- |
+| `id`                   | UUID              | String            | Khóa chính                                                                                         |
+| `customer_id`          | UUID              | String            | Khóa ngoại nối tới `customers.id`                                                                  |
+| `order_id`             | UUID              | String?           | Khóa ngoại nối tới `orders.id` (nếu nợ phát sinh từ đơn bán hàng)                                  |
+| `amount`               | DECIMAL(15, 2)    | Decimal           | Số tiền nợ ghi nhận                                                                                |
+| `debt_type`            | VARCHAR(50)       | DebtType (Enum)   | Phân loại nợ: `RECEIVABLE` (Phải thu), `PAYABLE` (Phải trả)                                        |
+| `due_date`             | TIMESTAMPTZ       | DateTime          | Hạn cuối thanh toán nợ                                                                             |
+| `status`               | VARCHAR(50)       | DebtStatus (Enum) | Trạng thái nợ: `PENDING_APPROVAL`, `APPROVED`, `REJECTED`, `ACTIVE`, `PAID`, `OVERDUE`, `BAD_DEBT` |
+| `reason`               | TEXT              | String            | Lý do phát sinh công nợ (lấy hàng nợ, gia hạn...)                                                  |
+| `repayment_evaluation` | TEXT              | String?           | Ghi chú đánh giá năng lực hoàn trả của khoản nợ này                                                |
+| `within_budget`        | BOOLEAN           | Boolean           | Có nằm trong khoản/hạn mức dự trù rủi ro tài chính của công ty?                                    |
+| `approved_by_id`       | UUID              | String?           | Người phê duyệt duyệt công nợ (Khóa ngoại `users.id`)                                              |
+| `approved_at`          | TIMESTAMPTZ       | DateTime?         | Thời điểm bấm duyệt                                                                                |
+| `notes`                | TEXT              | String?           | Ghi chú bổ sung                                                                                    |
+| `created_at`           | TIMESTAMPTZ       | DateTime          | Mặc định `now()`                                                                                   |
+| `updated_at`           | TIMESTAMPTZ       | DateTime          | Tự động cập nhật                                                                                   |
+
 ---
 
 ## 3. Lược Đồ Quan Hệ Thực Thể (Entity Relationship Diagram - ERD)
@@ -569,6 +614,10 @@ erDiagram
     orders ||--o{ order_items : "details"
     orders ||--o{ payments : "paid by"
     orders ||--o{ shipments : "shipped via"
+    orders ||--o{ debt_records : "accrues"
+
+    customers ||--o{ debt_records : "owes"
+    users ||--o{ debt_records : "approves"
 ```
 
 ---

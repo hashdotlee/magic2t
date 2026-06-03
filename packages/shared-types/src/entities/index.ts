@@ -22,6 +22,10 @@ import type {
   ProductType,
   CashTransactionType,
   CashTransactionCategory,
+  CreditRating,
+  RepaymentCapacity,
+  DebtType,
+  DebtStatus,
 } from '../enums';
 
 // ---- Base ----
@@ -71,6 +75,11 @@ export interface ICustomer extends IBaseEntity {
   referredBy?: IUser;
   shippingAddresses: IShippingAddress[];
   totalDebt: number;
+  creditLimit: number;
+  creditTermDays: number;
+  creditRating: CreditRating;
+  repaymentCapacity: RepaymentCapacity;
+  isCreditEligible: boolean;
   currency: CurrencyCode;
 }
 
@@ -316,4 +325,21 @@ export interface ICashTransaction extends IBaseEntity {
   proofImageUrl?: string;
   description: string;
   createdById: string;
+}
+
+export interface IDebtRecord extends IBaseEntity {
+  customerId: string;
+  customer?: ICustomer;
+  orderId?: string;
+  amount: number;
+  debtType: DebtType;
+  dueDate: string;
+  status: DebtStatus;
+  reason: string;
+  repaymentEvaluation?: string;
+  withinBudget: boolean;
+  approvedById?: string;
+  approvedBy?: IUser;
+  approvedAt?: string;
+  notes?: string;
 }
